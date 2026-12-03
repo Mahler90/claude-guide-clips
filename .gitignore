@@ -59,3 +59,6 @@
 *.bak_*
 *.bak.*
 claude_screen_clips/_subtitle_removal_work/
+
+# 인코딩 로그는 로컬 경로(PC 사용자 폴더)를 담으므로 공개 저장소·Pages 에 올리지 않는다
+*.log
