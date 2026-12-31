@@ -55,6 +55,9 @@
 !/발표v2_클립/_포스터/p_D1_디자인진입_프로토타입_wide.jpg
 !/발표v2_클립/_포스터/p_D2_슬라이드_내보내기_애니메이션_wide.jpg
 
+# 지번수첩 — 지적·토지이용계획 조회 웹앱
+!/land/
+
 # work-in-progress scratch, not final deliverables
 *.bak_*
 *.bak.*
