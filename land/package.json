@@ -1,0 +1,6 @@
+{
+  "name": "jibeon-land-app",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" }
+}

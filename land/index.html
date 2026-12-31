@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://*.vworld.kr; connect-src 'self' https://www.eum.go.kr; img-src 'self' data: https://*.vworld.kr; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbfaf6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1d1b" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="지번수첩">
+<meta name="robots" content="noindex">
+<title>지번수첩</title>
+<meta name="description" content="지번으로 필지를 찾아 대지 정보와 토지이용계획을 확인합니다">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map" role="application" aria-label="지적도. 필지를 누르면 정보가 열립니다"></div>
+
+<header id="top">
+  <form id="search" role="search">
+    <input id="q" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"
+      placeholder="지번, 도로명, 건물명" aria-label="지번, 도로명 또는 건물명 검색">
+    <button type="submit">찾기</button>
+  </form>
+  <p id="demo-flag" hidden>예시 화면입니다. 실제 필지가 아닙니다. <button type="button" data-open-setup>인증키 넣기</button></p>
+  <div id="results" hidden></div>
+</header>
+
+<div id="tools">
+  <button type="button" id="base" aria-pressed="false">위성</button>
+  <button type="button" id="locate">내 위치</button>
+  <button type="button" data-open-setup>설정</button>
+</div>
+<p id="hint" hidden>지도를 확대하면 필지 경계가 보입니다</p>
+
+<section id="sheet" aria-label="필지 정보" hidden>
+  <button type="button" id="grip" aria-expanded="false" aria-label="필지 정보 펼치기"></button>
+  <div id="body"></div>
+</section>
+
+<p id="toast" role="status" hidden></p>
+
+<dialog id="setup" aria-labelledby="setup-title">
+  <form id="setup-form">
+    <h1 id="setup-title" tabindex="-1" autofocus>브이월드 인증키 연결</h1>
+    <p>필지와 토지이용계획은 국토교통부 브이월드에서 실시간으로 불러옵니다. 이미 쓰는 인증키가 있으면 그 키와 등록한 서비스 URL을 넣으세요. 없으면 무료로 발급받을 수 있습니다.</p>
+    <ol>
+      <li><a href="https://www.vworld.kr/dev/v4dv_apikey_s001.do" target="_blank" rel="noopener">브이월드 인증키 발급</a>에서 로그인합니다.</li>
+      <li>서비스 URL에 아래 주소를 그대로 등록합니다.</li>
+      <li>활용 API에서 <b>검색, 2D데이터, 국가중점, WMTS/TMS</b>를 선택합니다.</li>
+    </ol>
+    <label for="domain">서비스 URL</label>
+    <input id="domain" type="text" inputmode="url" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="키를 발급받을 때 등록한 주소">
+    <label for="key">인증키</label>
+    <input id="key" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <p class="fine">인증키는 이 휴대폰에만 저장되고, 브이월드 조회에만 쓰입니다.</p>
+    <p id="setup-error" role="alert" hidden></p>
+    <div class="row">
+      <button type="submit" class="primary">저장하고 시작</button>
+      <button type="button" id="try-demo">예시로 둘러보기</button>
+    </div>
+    <button type="button" id="run-check">항목별 연결 점검</button>
+    <ul id="checks" aria-live="polite"></ul>
+  </form>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
