@@ -68,6 +68,8 @@ a { color: var(--mark); }
 #grip { flex: none; width: 100%; height: 26px; touch-action: none; }
 #grip::before { content: ""; display: block; width: 38px; height: 4px; margin: 0 auto; border-radius: 2px; background: var(--line); }
 #body { flex: 1; min-height: 0; overflow: hidden; padding: 0 20px calc(28px + env(safe-area-inset-bottom)); }
+/* 접힌 상태의 밀기는 브라우저 스크롤이 아니라 정보창 펼치기로 쓴다 */
+#sheet:not(.open) #body { touch-action: none; }
 #sheet.open #body { overflow-y: auto; overscroll-behavior: contain; }
 #body h1 { margin: 0; font-size: 25px; line-height: 1.25; font-weight: 750; letter-spacing: -.02em; }
 .region { margin: 0; font-size: 14px; color: var(--muted); }
@@ -120,10 +122,18 @@ dialog ol { margin: 0 0 6px; padding-left: 1.3em; }
 dialog li { margin: 5px 0; }
 dialog label { display: block; margin: 14px 0 5px; font-size: 14px; font-weight: 650; }
 dialog input { width: 100%; height: 48px; padding: 0 13px; border: 1px solid var(--muted); border-radius: 10px; background: var(--paper); font-size: 16px; }
+/* 화면을 캡처해 공유해도 키가 드러나지 않게, 입력 중일 때만 보인다 */
+#key:not(:focus) { -webkit-text-security: disc; }
 dialog .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 dialog .row button { flex: 1 1 150px; height: 50px; border-radius: 10px; font-weight: 700; }
 dialog .row button:not(.primary) { background: var(--raise); }
 #setup-error { margin-top: 10px; color: var(--mark); font-weight: 600; }
+
+#run-check { width: 100%; margin-top: 10px; padding: 12px; font-size: 14.5px; font-weight: 650; text-decoration: underline; }
+#checks { margin: 0; padding: 0; list-style: none; font-size: 14.5px; }
+#checks li { display: flex; justify-content: space-between; gap: 14px; margin: 0; padding: 8px 0; border-top: 1px solid var(--line); }
+#checks span:last-child { text-align: right; font-weight: 600; }
+#checks .bad { color: var(--mark); }
 
 @media (max-width: 359px) {
   #body { padding-inline: 14px; }
@@ -137,7 +147,7 @@ dialog .row button:not(.primary) { background: var(--raise); }
 @media (min-width: 860px) {
   #sheet, #sheet.open { --h: calc(100dvh - 96px); left: 12px; right: auto; bottom: 12px; width: 420px; border-radius: 12px; transition: none; }
   #grip { display: none; }
-  #body { overflow-y: auto; padding-top: 20px; }
+  #body, #sheet:not(.open) #body { overflow-y: auto; padding-top: 20px; touch-action: auto; }
   #tools, .demo #tools { top: 12px; }
   .demo #sheet { --h: calc(100dvh - 140px); }
   #toast { bottom: 24px; }

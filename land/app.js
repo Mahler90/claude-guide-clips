@@ -1,5 +1,5 @@
 import * as L from './vendor/leaflet/leaflet-src.esm.js';
-import { createApi } from './api.js';
+import { CHECKS, createApi } from './api.js';
 import { DEMO_CENTER, DEMO_PNU, demoApi } from './demo.js';
 import {
   buildLimits, contains, eumUrl, geometryArea, groupUses, parsePnu, percent, polygonsOf, priceHistory,
@@ -511,7 +511,10 @@ addEventListener('pointercancel', dragEnd);
 $('grip').addEventListener('click', () => expand(!sheet.classList.contains('open')));
 
 // ---------- 설정 ----------
+const formConfig = () => ({ key: $('key').value.trim(), domain: $('domain').value.trim().replace(/\/+$/, '') });
+
 function openSetup() {
+  $('checks').replaceChildren();
   const cfg = store.get('config', {});
   $('domain').value = cfg.domain ?? location.origin;
   $('key').value = cfg.key ?? '';
@@ -522,7 +525,7 @@ document.querySelectorAll('[data-open-setup]').forEach((b) => b.addEventListener
 
 $('setup-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const cfg = { key: $('key').value.trim(), domain: $('domain').value.trim().replace(/\/+$/, '') };
+  const cfg = formConfig();
   const button = e.submitter ?? $('setup-form').querySelector('.primary');
   button.disabled = true;
   button.textContent = '키를 확인하는 중';
@@ -539,6 +542,26 @@ $('setup-form').addEventListener('submit', async (e) => {
     button.disabled = false;
     button.textContent = '저장하고 시작';
   }
+});
+
+$('run-check').addEventListener('click', async () => {
+  if (!$('setup-form').reportValidity()) return;
+  const target = createApi(formConfig());
+  $('run-check').disabled = true;
+  await Promise.all(CHECKS.map(async ([label, load, usable], i) => {
+    const result = h('span', null, '확인 중');
+    if (!i) $('checks').replaceChildren();
+    $('checks').append(h('li', null, h('span', null, label), result));
+    try {
+      const good = usable(await load(target));
+      result.textContent = good ? '정상' : '응답은 왔지만 내용이 비어 있음';
+      result.classList.toggle('bad', !good);
+    } catch (e) {
+      result.textContent = `실패 (${e.code ?? e.message})`;
+      result.classList.add('bad');
+    }
+  }));
+  $('run-check').disabled = false;
 });
 
 $('try-demo').addEventListener('click', () => {
@@ -584,5 +607,11 @@ else {
   map.setView([37.5663, 126.978], 17);
   openSetup();
 }
+
+// 앱이 열린 채로 공유 링크를 눌렀을 때
+addEventListener('hashchange', () => {
+  const pnu = location.hash.slice(1);
+  if (api && parsePnu(pnu) && pnu !== current?.pnu) openPnu(pnu);
+});
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

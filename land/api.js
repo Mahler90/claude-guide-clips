@@ -37,6 +37,30 @@ function jsonp(path, params, timeout = 12000) {
   });
 }
 
+// 점검용 실제 필지: 서울특별시 강남구 역삼동 737
+const SAMPLE = '1168010100107370000';
+const has = (field) => (rows) => rows.some((r) => r[field]);
+
+/** 설정 화면의 '연결 점검' 항목: [이름, 호출, 쓸 수 있는 응답인지] */
+export const CHECKS = [
+  ['주소 검색', (api) => api.search('역삼동 737'), (rows) => rows.length > 0],
+  ['필지 경계', (api) => api.parcelByPnu(SAMPLE), (f) => f?.properties?.pnu === SAMPLE && !!f.geometry],
+  ['토지대장', (api) => api.ledger(SAMPLE), has('lndpclAr')],
+  ['지역·지구', (api) => api.uses(SAMPLE), has('prposAreaDstrcCodeNm')],
+  ['토지 특성', (api) => api.traits(SAMPLE), has('roadSideCodeNm')],
+  ['공시지가', (api) => api.prices(SAMPLE), has('pblntfPclnd')],
+  ['배경지도', (api) => loadImage(api.tile('Base', 'png').replace('{z}/{y}/{x}', '17/50776/111756')), Boolean],
+];
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(true);
+    img.onerror = () => reject(new ApiError('지도 이미지를 받지 못했습니다.', 'TILE'));
+    img.src = src;
+  });
+}
+
 export function createApi({ key, domain }) {
   const call = async (path, params) => {
     const json = await jsonp(path, { ...params, key, domain });
