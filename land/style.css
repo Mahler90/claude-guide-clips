@@ -107,6 +107,7 @@ th:first-child, td:first-child { text-align: left; }
 thead th { font-size: 13px; color: var(--muted); }
 tbody tr:first-child td { font-weight: 700; }
 .note, .fine { margin: 10px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
+.lines { white-space: pre-line; }
 .warn { margin: 10px 0 0; padding: 10px 12px; border-radius: 9px; background: var(--raise); font-size: 14px; }
 .wait { color: var(--muted); margin: 6px 0; }
 .fail { margin: 6px 0; font-size: 14.5px; }

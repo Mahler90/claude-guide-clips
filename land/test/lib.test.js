@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  buildLimits, contains, errorOf, geometryArea, groupUses, parsePnu, priceHistory, recordsOf,
+  buildLimits, contains, errorOf, geometryArea, groupUses, hostOf, interiorPoint, normalizeQuery, parcelFacts, parsePnu,
+  priceHistory, recordsOf, samplePoints,
   splitAddress, zoneFamily,
 } from '../lib.js';
 
@@ -88,6 +89,40 @@ test('공시지가를 최신순으로 정리하고 증감률을 붙인다', () =
   assert.deepEqual(h.map((r) => r.year), ['2025', '2024', '2022']);
   assert.equal(Math.round(h[0].change), 10);
   assert.equal(h[1].change, null);
+});
+
+test('서비스 URL에서 주소만 남긴다', () => {
+  assert.equal(hostOf('https://example.com/land/'), 'example.com');
+  assert.equal(hostOf(' example.com '), 'example.com');
+  assert.equal(hostOf('http://localhost:8000'), 'localhost:8000');
+});
+
+test('주소 입력을 다듬는다', () => {
+  assert.equal(normalizeQuery('역삼동737'), '역삼동 737');
+  assert.equal(normalizeQuery('서초동 １３５９－８'), '서초동 1359-8');
+  assert.equal(normalizeQuery('서초동 1359번지 8호'), '서초동 1359-8');
+  assert.equal(normalizeQuery('테헤란로152'), '테헤란로 152');
+  assert.equal(normalizeQuery('강남파이낸스센터'), '강남파이낸스센터');
+});
+
+test('필지 경계 응답에서 지목과 공시지가를 읽는다', () => {
+  const of = (properties) => parcelFacts({ properties });
+  assert.deepEqual(of({ jibun: '737 대', jiga: '67300000', gosi_year: '2025' }), {
+    jimok: '대', price: { price: 67300000, year: '2025' },
+  });
+  assert.equal(of({ jibun: '1359-49도', jiga: '' }).jimok, '도로');
+  assert.deepEqual(of({ jibun: '12-3', jiga: '0' }), { jimok: '', price: null });
+});
+
+test('안쪽 점과 표본점은 ㄱ자·조각 필지에서도 필지 안에 있다', () => {
+  const [x, y, u] = [127, 37.5, 0.0001];
+  const ell = [[0, 0], [10, 0], [10, 2], [2, 2], [2, 10], [0, 10], [0, 0]].map(([a, b]) => [x + a * u, y + b * u]);
+  const line = [[x, y - 0.01], [x, y - 0.01], [x, y - 0.01], [x, y - 0.01]];
+  const g = { type: 'MultiPolygon', coordinates: [[line], [ell]] };
+  assert.ok(contains(g, interiorPoint(g)));
+  const points = samplePoints(g);
+  assert.ok(points.length > 3 && points.every((p) => contains(g, p)));
+  assert.equal(interiorPoint({ type: 'MultiPolygon', coordinates: [] }), null);
 });
 
 test('면적과 포함 여부 (구멍 있는 필지)', () => {

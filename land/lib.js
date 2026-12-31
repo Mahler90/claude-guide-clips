@@ -61,6 +61,37 @@ export function splitAddress(addr, pnu) {
   return { title: `${dong} ${lot}`.trim() || '이름 없는 필지', region: parts.join(' ') };
 }
 
+/** 브이월드의 domain 값은 https:// 나 경로 없이 주소만 넘긴다 */
+export const hostOf = (url) => String(url ?? '').trim().replace(/^[a-z]+:\/\//i, '').replace(/[/?#].*$/, '');
+
+/** 전각 숫자·대시, "역삼동737", "1359번지 8호" 같은 입력을 브이월드가 찾는 모양으로 */
+export function normalizeQuery(q) {
+  return String(q ?? '')
+    .normalize('NFKC')
+    .replace(/[‐-―−]/g, '-')
+    .replace(/(\d+)\s*(?:의|번지\s*)\s*(\d+)(?:\s*호)?(?![\d층동])/, '$1-$2')
+    .replace(/(\d)\s*-\s*(\d)/g, '$1-$2')
+    .replace(/([동리가로길])(\d+(?:-\d+)?)(?=$|\s)/g, '$1 $2')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const JIMOK = {
+  전: '전', 답: '답', 과: '과수원', 목: '목장용지', 임: '임야', 광: '광천지', 염: '염전', 대: '대', 장: '공장용지',
+  학: '학교용지', 차: '주차장', 주: '주유소용지', 창: '창고용지', 도: '도로', 철: '철도용지', 제: '제방', 천: '하천',
+  구: '구거', 유: '유지', 양: '양어장', 수: '수도용지', 공: '공원', 체: '체육용지', 원: '유원지', 종: '종교용지',
+  사: '사적지', 묘: '묘지', 잡: '잡종지',
+};
+
+/** 필지 경계 응답에 함께 오는 지목("737 대"의 끝 글자)과 공시지가 */
+export function parcelFacts({ properties: p = {} }) {
+  const price = toNumber(p.jiga);
+  return {
+    jimok: JIMOK[String(p.jibun ?? '').trim().slice(-1)] ?? '',
+    price: price && { price, year: String(p.gosi_year ?? '') },
+  };
+}
+
 export function eumUrl(pnu) {
   const q = new URLSearchParams({ isNoScr: 'script', mode: 'search', s_type: '1', pnu });
   return `https://www.eum.go.kr/web/ar/lu/luLandDet.jsp?${q}`;
@@ -182,6 +213,47 @@ export function contains(geometry, point) {
   return polygonsOf(geometry).some(
     ([outer, ...holes]) => inRing(point, outer) && !holes.some((h) => inRing(point, h)),
   );
+}
+
+/** 가장 큰 조각의 안쪽 점. ㄱ자 필지나 구멍이 있어도 항상 필지 안에 찍힌다 */
+export function interiorPoint(geometry) {
+  let best = null;
+  for (const rings of polygonsOf(geometry)) {
+    const ys = rings[0].map((p) => p[1]);
+    const [lo, hi] = [Math.min(...ys), Math.max(...ys)];
+    const size = geometryArea({ type: 'Polygon', coordinates: rings });
+    if (!(size > 0) || size <= (best?.size ?? 0)) continue;
+    for (const t of [0.5, 0.37, 0.63]) {
+      const y = lo + (hi - lo) * t;
+      const xs = rings
+        .flatMap((ring) => ring.slice(1).map((b, i) => [ring[i], b]))
+        .filter(([a, b]) => a[1] > y !== b[1] > y)
+        .map(([a, b]) => a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]))
+        .sort((a, b) => a - b);
+      for (let i = 0; i + 1 < xs.length; i += 2) {
+        const width = xs[i + 1] - xs[i];
+        if (best?.size !== size || width > best.width) best = { size, width, point: [(xs[i] + xs[i + 1]) / 2, y] };
+      }
+    }
+  }
+  return best?.point ?? null;
+}
+
+/** 용도지역이 걸쳐 있는지 볼 표본점: 안쪽 점 + 꼭짓점에서 안으로 2m 들어온 점 */
+export function samplePoints(geometry, max = 7) {
+  const center = interiorPoint(geometry);
+  if (!center) return [];
+  const corners = polygonsOf(geometry)
+    .filter((rings) => geometryArea({ type: 'Polygon', coordinates: rings }) > 1)
+    .flatMap(([outer]) => outer.slice(1));
+  const step = Math.max(1, Math.ceil(corners.length / (max - 1)));
+  const inner = corners.filter((_, i) => i % step === 0).map(([x, y]) => {
+    const [dx, dy] = [center[0] - x, center[1] - y];
+    const meters = Math.hypot(dx * 88500, dy * 111000) || 1;
+    const k = Math.min(0.5, 2 / meters);
+    return [x + dx * k, y + dy * k];
+  });
+  return [center, ...inner.filter((p) => contains(geometry, p))];
 }
 
 /** 경위도 폴리곤의 면적(㎡). 필지 크기에서는 평면 근사로 충분하다 */

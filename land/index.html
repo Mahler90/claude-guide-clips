@@ -48,14 +48,14 @@
 <dialog id="setup" aria-labelledby="setup-title">
   <form id="setup-form">
     <h1 id="setup-title" tabindex="-1" autofocus>브이월드 인증키 연결</h1>
-    <p>필지와 토지이용계획은 국토교통부 브이월드에서 실시간으로 불러옵니다. 무료 인증키를 한 번만 넣으면 됩니다.</p>
+    <p>필지와 토지이용계획은 국토교통부 브이월드에서 실시간으로 불러옵니다. 이미 쓰는 인증키가 있으면 그 키와 등록한 서비스 URL을 넣으세요. 없으면 무료로 발급받을 수 있습니다.</p>
     <ol>
       <li><a href="https://www.vworld.kr/dev/v4dv_apikey_s001.do" target="_blank" rel="noopener">브이월드 인증키 발급</a>에서 로그인합니다.</li>
       <li>서비스 URL에 아래 주소를 그대로 등록합니다.</li>
       <li>활용 API에서 <b>검색, 2D데이터, 국가중점, WMTS/TMS</b>를 선택합니다.</li>
     </ol>
     <label for="domain">서비스 URL</label>
-    <input id="domain" type="url" required autocomplete="off">
+    <input id="domain" type="text" inputmode="url" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="키를 발급받을 때 등록한 주소">
     <label for="key">인증키</label>
     <input id="key" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false">
     <p class="fine">인증키는 이 휴대폰에만 저장되고, 브이월드 조회에만 쓰입니다.</p>

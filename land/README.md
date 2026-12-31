@@ -8,6 +8,7 @@
 1. [브이월드 인증키 발급](https://www.vworld.kr/dev/v4dv_apikey_s001.do)에서 무료 인증키를 신청합니다.
    - 서비스 URL: 앱 첫 화면에 표시되는 주소(배포된 사이트의 `https://<도메인>`)를 그대로 등록
    - 활용 API: 검색, 2D데이터, 국가중점, WMTS/TMS
+   - 이미 쓰는 키가 있으면 그 키와 등록해 둔 서비스 URL을 넣어도 됩니다. 국가중점 API가 없는 키는 토지대장·토지 특성이 비고, 나머지는 지도 자료로 채웁니다.
 2. 앱을 열어 인증키를 넣습니다. 키는 그 휴대폰의 브라우저에만 저장되며 저장소에는 올리지 않습니다.
 3. 브라우저 메뉴의 "홈 화면에 추가"로 설치합니다.
 
@@ -19,12 +20,12 @@
 
 | 항목 | 브이월드 API |
 |---|---|
-| 주소·장소 검색 | `req/search` |
+| 주소·장소 검색 | `req/search`, 결과가 없으면 `req/address` |
 | 필지 경계 | `req/data` · `LP_PA_CBND_BUBUN` |
 | 지목·면적·소유 구분 | `ned/data/ladfrlList` |
-| 지역·지구 지정 | `ned/data/getLandUseAttr` |
+| 지역·지구 지정 | `ned/data/getLandUseAttr`, 못 받으면 `req/data`의 용도지역(`LT_C_UQ111`~`114`)과 주요 지구·구역 11종 |
 | 이용 상황·지형·도로 접면 | `ned/data/getLandCharacteristics` |
-| 개별공시지가 | `ned/data/getIndvdLandPriceAttr` |
+| 개별공시지가 | `ned/data/getIndvdLandPriceAttr`, 못 받으면 필지 경계에 함께 오는 최근 값 |
 | 건폐율·용적률 한도 | 국토계획법 시행령 제84조·제85조의 법정 상한(`lib.js`의 `ZONING`) |
 
 참고용 정보입니다. 법적 효력이 있는 토지이용계획확인서를 대신하지 않으며, 건폐율·용적률은 시·군 조례가 더 낮을 수 있습니다.

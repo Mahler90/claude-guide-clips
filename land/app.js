@@ -2,8 +2,8 @@ import * as L from './vendor/leaflet/leaflet-src.esm.js';
 import { CHECKS, createApi } from './api.js';
 import { DEMO_CENTER, DEMO_PNU, demoApi } from './demo.js';
 import {
-  buildLimits, contains, eumUrl, geometryArea, groupUses, parsePnu, percent, polygonsOf, priceHistory,
-  pyeong, splitAddress, sqm, toNumber, won, zoneFamily,
+  buildLimits, contains, eumUrl, geometryArea, groupUses, hostOf, interiorPoint, parcelFacts, parsePnu, percent,
+  polygonsOf, priceHistory, pyeong, splitAddress, sqm, toNumber, won, zoneFamily,
 } from './lib.js';
 
 const $ = (id) => document.getElementById(id);
@@ -39,6 +39,13 @@ function h(tag, props, ...children) {
   }
   el.append(...children.flat().filter((c) => c != null && c !== false));
   return el;
+}
+
+// 파일을 바로 연 경우처럼 주소를 바꿀 수 없는 곳에서는 조용히 넘어간다
+function setUrl(url) {
+  try {
+    history.replaceState(null, '', url);
+  } catch {}
 }
 
 let toastTimer;
@@ -101,18 +108,28 @@ async function loadLots() {
   const style = { color: sat ? '#ffe9a8' : '#7a7f6f', weight: 1.1, fill: false, interactive: false };
   lotLayer.addLayer(L.geoJSON({ type: 'FeatureCollection', features: lots }, { style, interactive: false }));
   if (map.getZoom() < 18) return;
-  const labels = lots.filter((f) => map.getBounds().contains(labelPoint(f))).slice(0, 160);
-  for (const f of labels) {
+  // 지번이 서로 겹치면 선택한 필지, 큰 필지 순으로 남긴다. 더 확대하면 나머지도 보인다
+  const area = new Map(lots.map((f) => [f, f.properties?.pnu === current?.pnu ? Infinity : geometryArea(f.geometry)]));
+  const placed = [];
+  for (const f of [...lots].sort((p, q) => area.get(q) - area.get(p))) {
+    const text = String(f.properties?.jibun ?? '').replace(/\s+/g, '');
+    const at = labelPoint(f);
+    if (!text || !map.getBounds().contains(at)) continue;
+    const { x, y } = map.latLngToContainerPoint(at);
+    const half = text.length * 3.6 + 5;
+    if (placed.some((o) => Math.abs(o.x - x) < o.half + half && Math.abs(o.y - y) < 15)) continue;
+    placed.push({ x, y, half });
     lotLayer.addLayer(
       L.tooltip({ permanent: true, direction: 'center', className: 'lot', interactive: false })
-        .setLatLng(labelPoint(f))
-        .setContent(document.createTextNode(f.properties?.jibun ?? '')),
+        .setLatLng(at)
+        .setContent(document.createTextNode(text)),
     );
   }
 }
 
 function labelPoint(feature) {
-  return L.geoJSON(feature).getBounds().getCenter();
+  const [x, y] = interiorPoint(feature.geometry) ?? [0, 0];
+  return L.latLng(y, x);
 }
 
 let moveTimer;
@@ -158,8 +175,8 @@ function show(feature, fit) {
   const { pnu, addr } = feature.properties;
   picked.clearLayers().addData(feature);
   const bounds = picked.getBounds();
-  current = { pnu, addr, feature, center: bounds.getCenter(), ...splitAddress(addr, pnu) };
-  history.replaceState(null, '', `${demo ? '?demo' : location.pathname}#${pnu}`);
+  current = { pnu, addr, feature, center: labelPoint(feature), ...splitAddress(addr, pnu) };
+  setUrl(`${demo ? '?demo' : location.pathname}#${pnu}`);
   $('sheet').hidden = false;
   $('hint').hidden = true;
   $('body').scrollTop = 0;
@@ -173,10 +190,14 @@ function show(feature, fit) {
 
 // ---------- 필지 정보 ----------
 function renderSheet(land) {
+  // 필지 경계 응답에 함께 온 값으로 먼저 채우고, 토지대장이 오면 바꾼다
+  const mapArea = geometryArea(land.feature.geometry);
+  const known = parcelFacts(land.feature);
+  const priceCell = (p) => [won(p.price), p.year && h('small', null, `${p.year}년 기준`)].filter(Boolean);
   const facts = {
-    area: h('dd', null, '…'),
-    jimok: h('dd', null, '…'),
-    price: h('dd', null, '…'),
+    area: h('dd', null, sqm(mapArea), h('small', null, '도면에서 계산')),
+    jimok: h('dd', null, known.jimok || '…'),
+    price: h('dd', null, ...(known.price ? priceCell(known.price) : ['…'])),
   };
   const saveBtn = h('button', { type: 'button', 'aria-pressed': String(isSaved(land.pnu)), onclick: toggleSaved });
   saveBtn.textContent = isSaved(land.pnu) ? '저장됨' : '저장';
@@ -217,7 +238,6 @@ function renderSheet(land) {
 
   // 항목별로 따로 불러오고, 실패한 항목만 다시 시도할 수 있게 한다
   const live = () => current === land;
-  const mapArea = geometryArea(land.feature.geometry);
   let area = null;
   let grouped = null;
 
@@ -230,15 +250,14 @@ function renderSheet(land) {
     const [ledger, traitRows] = await Promise.allSettled([api.ledger(land.pnu), api.traits(land.pnu)]);
     if (!live()) return;
     if (ledger.status === 'rejected' && traitRows.status === 'rejected') {
-      facts.jimok.replaceChildren('확인 못함');
-      facts.area.replaceChildren(sqm(mapArea), h('small', null, '도면에서 계산'));
+      if (!known.jimok) facts.jimok.replaceChildren('확인 못함');
       throw ledger.reason;
     }
     const reg = ledger.value?.[0] ?? {};
     const t = latest(traitRows.value ?? []) ?? {};
     area = toNumber(reg.lndpclAr) ?? toNumber(t.lndpclAr);
     facts.area.replaceChildren(sqm(area ?? mapArea), h('small', null, area ? pyeong(area) : '도면에서 계산'));
-    facts.jimok.replaceChildren(reg.lndcgrCodeNm || t.lndcgrCodeNm || '없음');
+    facts.jimok.replaceChildren(reg.lndcgrCodeNm || t.lndcgrCodeNm || known.jimok || '없음');
     traits.replaceChildren(rows([
       ['소유 구분', reg.posesnSeCodeNm],
       ['이용 상황', t.ladUseSittnNm],
@@ -253,15 +272,27 @@ function renderSheet(land) {
   section(live, uses, async () => {
     limits.replaceChildren(h('p', { class: 'wait' }, '용도지역을 확인하고 있습니다'));
     let records;
+    let note = '';
     try {
-      records = await api.uses(land.pnu);
+      let reason = '';
+      records = await api.uses(land.pnu).catch((e) => ((reason = e.message), []));
+      // 토지이용계획 속성을 못 받으면 지도 자료의 용도지역과 주요 지구·구역으로 대신한다
+      if (!records.length && api.mapUses) {
+        const map = await api.mapUses(land.feature.geometry);
+        records = map.records;
+        note = [
+          reason && `토지이용계획 전체 목록을 받지 못했습니다. ${reason}`,
+          '용도지역과 주요 지구·구역만 지도 자료로 확인했습니다. 나머지 지정 사항은 토지이음 원문에서 확인하세요.',
+          map.failed.length && `응답이 없어 확인 못한 항목: ${map.failed.join(', ')}`,
+        ].filter(Boolean).join('\n');
+      }
     } catch (e) {
       if (live()) limits.replaceChildren(h('p', { class: 'wait' }, '지역·지구를 불러오면 계산합니다.'));
       throw e;
     }
     if (!live()) return;
     grouped = groupUses(records);
-    renderUses(uses, grouped);
+    renderUses(uses, grouped, note);
     drawLimits();
   });
 
@@ -270,17 +301,21 @@ function renderSheet(land) {
     try {
       history = priceHistory(await api.prices(land.pnu));
     } catch (e) {
-      if (live()) facts.price.replaceChildren('확인 못함');
-      throw e;
+      if (!known.price) {
+        if (live()) facts.price.replaceChildren('확인 못함');
+        throw e;
+      }
+      history = [];
     }
     if (!live()) return;
+    if (!history.length && known.price) history = [{ ...known.price, change: null }];
     if (!history.length) {
       facts.price.replaceChildren('없음');
       prices.replaceChildren(h('p', { class: 'wait' }, '공시된 가격이 없습니다. 도로나 국공유지는 공시지가가 없을 수 있습니다.'));
       return;
     }
     const [top] = history;
-    facts.price.replaceChildren(won(top.price), h('small', null, `${top.year}년 기준`));
+    facts.price.replaceChildren(...priceCell(top));
     prices.replaceChildren(
       h('table', null,
         h('thead', null, h('tr', null, ...['기준연도', '㎡당', '전년 대비'].map((t) => h('th', { scope: 'col' }, t)))),
@@ -310,7 +345,7 @@ function rows(pairs) {
   return h('dl', { class: 'rows' }, ...shown.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))));
 }
 
-function renderUses(box, { plan, other }) {
+function renderUses(box, { plan, other }, note) {
   if (!plan.length && !other.length) {
     box.replaceChildren(h('p', { class: 'wait' }, '지정된 지역·지구를 찾지 못했습니다. 토지이음 원문에서 다시 확인하세요.'));
     return;
@@ -324,6 +359,7 @@ function renderUses(box, { plan, other }) {
   box.replaceChildren(...[
     list('국토의 계획 및 이용에 관한 법률', plan),
     list('다른 법령 등', other),
+    note && h('p', { class: 'warn lines' }, note),
   ].flat().filter(Boolean));
 }
 
@@ -364,7 +400,7 @@ function toggleSaved({ currentTarget: btn }) {
 }
 
 async function share() {
-  const url = location.href;
+  const url = location.protocol.startsWith('http') ? location.href : eumUrl(current.pnu);
   const text = `${current.region} ${current.title}`.trim();
   try {
     if (navigator.share) await navigator.share({ title: text, text, url });
@@ -511,12 +547,12 @@ addEventListener('pointercancel', dragEnd);
 $('grip').addEventListener('click', () => expand(!sheet.classList.contains('open')));
 
 // ---------- 설정 ----------
-const formConfig = () => ({ key: $('key').value.trim(), domain: $('domain').value.trim().replace(/\/+$/, '') });
+const formConfig = () => ({ key: $('key').value.trim(), domain: hostOf($('domain').value) });
 
 function openSetup() {
   $('checks').replaceChildren();
   const cfg = store.get('config', {});
-  $('domain').value = cfg.domain ?? location.origin;
+  $('domain').value = cfg.domain ?? location.host;
   $('key').value = cfg.key ?? '';
   $('setup-error').hidden = true;
   if (!$('setup').open) $('setup').showModal();
@@ -532,9 +568,10 @@ $('setup-form').addEventListener('submit', async (e) => {
   try {
     // 서울시청 앞 필지를 한 번 조회해 키가 실제로 동작하는지 확인한 뒤 저장한다
     await createApi(cfg).parcelAt([126.978, 37.5663]);
-    if (!store.set('config', cfg)) throw new Error('이 브라우저에서는 저장할 수 없습니다. 비공개 모드인지 확인해 주세요.');
+    const kept = store.set('config', cfg);
     $('setup').close();
     start(cfg);
+    if (!kept) toast('이 화면에서는 키를 저장할 수 없어 다음에 다시 넣어야 합니다.');
   } catch (err) {
     $('setup-error').textContent = err.message;
     $('setup-error').hidden = false;
@@ -582,7 +619,7 @@ function reset() {
 }
 
 function start(cfg) {
-  if (demo) history.replaceState(null, '', location.pathname);
+  if (demo) setUrl(location.pathname);
   demo = false;
   api = createApi(cfg);
   reset();
@@ -614,4 +651,4 @@ addEventListener('hashchange', () => {
   if (api && parsePnu(pnu) && pnu !== current?.pnu) openPnu(pnu);
 });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -16,7 +16,7 @@ const add = (main, sub, corners, jimok, zone, price) => {
     feature: {
       type: 'Feature',
       geometry: { type: 'Polygon', coordinates: [ring] },
-      properties: { pnu, jibun: `${lot}${jimok[0]}`, addr: `예시도 예시시 가상동 ${lot}` },
+      properties: { pnu, jibun: `${lot}${jimok[0]}`, addr: `예시도 예시시 가상동 ${lot}`, jiga: String(price), gosi_year: '2026' },
     },
     jimok,
     zone,
