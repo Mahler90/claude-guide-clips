@@ -1,5 +1,6 @@
 // 브이월드(국토교통부) 오픈API 클라이언트.
 // 서버 없이 브라우저에서 바로 호출하므로 JSONP(callback)를 쓴다.
+import { eum } from './eum.js';
 import { errorMessage, errorOf, hostOf, normalizeQuery, recordsOf, samplePoints } from './lib.js';
 
 const BASE = 'https://api.vworld.kr';
@@ -64,6 +65,7 @@ export const CHECKS = [
   ['주소 검색', (api) => api.search('역삼동 737'), (rows) => rows.length > 0],
   ['필지 경계', (api) => api.parcelByPnu(SAMPLE), (f) => f?.properties?.pnu === SAMPLE && !!f.geometry],
   ['용도지역', (api) => api.zonesAt(SAMPLE_POINT), (names) => names.length > 0],
+  ['토지이음', (api) => api.eum.page(SAMPLE), (page) => page.plan.length > 0],
   ['토지대장', (api) => api.ledger(SAMPLE), has('lndpclAr')],
   ['지역·지구 전체', (api) => api.uses(SAMPLE), has('prposAreaDstrcCodeNm')],
   ['토지 특성', (api) => api.traits(SAMPLE), has('roadSideCodeNm')],
@@ -195,6 +197,7 @@ export function createApi({ key, domain: registered }) {
     parcelAt: async ([x, y]) => (await features({ geomFilter: `POINT(${x} ${y})` }))[0] ?? null,
     parcelsIn: ([w, s, e, n]) => features({ geomFilter: `BOX(${w},${s},${e},${n})`, size: 1000 }),
 
+    eum,
     zonesAt,
 
     /**

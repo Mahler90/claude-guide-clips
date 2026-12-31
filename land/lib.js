@@ -92,6 +92,19 @@ export function parcelFacts({ properties: p = {} }) {
   };
 }
 
+/** 괄호 밖의 쉼표에서만 나눈다: "가구역(기간: 1, 2),건축선" → ["가구역(기간: 1, 2)", "건축선"] */
+export function splitTop(text) {
+  const out = [''];
+  let depth = 0;
+  for (const ch of String(text ?? '')) {
+    if (ch === '(') depth += 1;
+    if (ch === ')') depth = Math.max(0, depth - 1);
+    if (ch === ',' && !depth) out.push('');
+    else out[out.length - 1] += ch;
+  }
+  return out.map((s) => s.trim()).filter(Boolean);
+}
+
 export function eumUrl(pnu) {
   const q = new URLSearchParams({ isNoScr: 'script', mode: 'search', s_type: '1', pnu });
   return `https://www.eum.go.kr/web/ar/lu/luLandDet.jsp?${q}`;
@@ -162,11 +175,24 @@ export function groupUses(records) {
   return groups;
 }
 
-/** 필지에 걸친 용도지역의 법정 한도. '접합'은 경계만 맞닿은 것이라 제외한다 */
-export function buildLimits(uses, area) {
+/**
+ * 필지에 걸친 용도지역의 건폐율·용적률 한도. '접합'은 경계만 맞닿은 것이라 제외한다.
+ * 토지이음의 시·군 조례 값(ratios)이 있으면 그 값을, 없으면 시행령의 법정 상한을 쓴다.
+ */
+export function buildLimits(uses, area, ratios = []) {
   const all = [...uses.plan, ...uses.other].filter((u) => u.relation !== '접합');
   const names = [...new Set(all.map((u) => baseName(u.name)).filter((n) => n in ZONING))];
-  const zones = names.map((name) => ({ name, bcr: ZONING[name][0], far: ZONING[name][1] }));
+  const zones = names.map((name) => {
+    const [bcr, far] = ZONING[name];
+    const local = ratios.find((r) => baseName(r.name) === name && r.bcr.value && r.far.value);
+    if (!local) return { name, bcr, far, local: false };
+    // "800% 600% (서울도심)"처럼 조건부 값이 더 있으면 원문을 함께 보여준다
+    const conditional = (t) => (/^[\d.,]*\s*%?$/.test(t) ? '' : t);
+    const extra = [['건폐율', local.bcr.text], ['용적률', local.far.text]]
+      .filter(([, t]) => conditional(t))
+      .map(([label, t]) => `${label} ${t}`);
+    return { name, bcr: local.bcr.value, far: local.far.value, legal: { bcr, far }, local: true, extra };
+  });
   const has = (re) => all.some((u) => re.test(u.name));
   const single = zones.length === 1 && area ? zones[0] : null;
   return {

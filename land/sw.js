@@ -1,7 +1,7 @@
 // 앱 화면만 보관한다. 필지 조회 결과와 지도는 항상 브이월드에서 새로 받는다.
-const CACHE = 'land-v1';
+const CACHE = 'land-v2';
 const SHELL = [
-  './', 'style.css', 'app.js', 'api.js', 'lib.js', 'demo.js', 'manifest.webmanifest',
+  './', 'style.css', 'app.js', 'api.js', 'eum.js', 'lib.js', 'demo.js', 'manifest.webmanifest',
   'vendor/leaflet/leaflet.css', 'vendor/leaflet/leaflet-src.esm.js', 'icons/icon.svg', 'icons/icon-192.png',
 ];
 

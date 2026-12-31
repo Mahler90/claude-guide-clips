@@ -49,11 +49,66 @@ const use = (code, name, rel = '포함') => ({
   pnu: 'demo', prposAreaDstrcCode: code, prposAreaDstrcCodeNm: name, cnflcAtNm: rel,
 });
 
+// 토지이음 화면에서 읽어 오는 항목의 예시. 이름·수치·조문은 화면 확인용으로 지어낸 것이다
+const about = '예시 설명입니다. 실제 화면에서는 토지이음의 용어 설명이 나옵니다.';
+const demoLaw = { name: '예시 법률 제1조', about: '행위 제한', args: [] };
+const demoRatio = { 제2종일반주거지역: [60, 200], 준주거지역: [60, 400], 일반상업지역: [60, 800] };
+const demoTable = [
+  ['공동주택', [['아파트', 'ok'], ['기숙사', 'ok']]],
+  ['제2종 근린생활시설', [['일반음식점', 'ok'], ['자동차영업소', 'cond'], ['단란주점', 'no']]],
+  ['업무시설', [['오피스텔', 'cond'], ['사무소', 'cond']]],
+];
+const eum = {
+  page: (pnu) => {
+    const { zone, jimok, feature } = find(pnu);
+    const mark = (name, relation = '') => ({ name, relation, about, basis: '' });
+    return wait({
+      jimok,
+      area: Number(geometryArea(feature.geometry).toFixed(1)),
+      plan: [
+        mark('도시지역'), mark(zone), ...(zone === '일반상업지역' ? [mark('지구단위계획구역(예시지구)')] : []),
+        mark('소로2류(폭 8m~10m)', '접합'),
+      ],
+      other: [mark('과밀억제권역'), mark('가축사육제한구역'), mark('상대보호구역')],
+      extra: ['토지거래계약에관한허가구역(예시: 지정기간, 허가대상)'],
+      drawing: null,
+      laws: [{ zone, laws: [demoLaw] }],
+      codes: '',
+      tableForm: { sUcodeListExt: zone },
+    });
+  },
+  ratios: (pnu) => {
+    const { zone } = find(pnu);
+    const [bcr, far] = demoRatio[zone].map((value) => ({ value, text: `${value}%` }));
+    return wait({ zones: [{ name: zone, bcr, far }], date: '예시' });
+  },
+  heights: (pnu) => wait({
+    north: find(pnu).zone === '제2종일반주거지역'
+      ? [{ height: '10미터 이하', setback: '1.5m' }, { height: '10미터 초과', setback: '해당 높이의 1/2' }] : [],
+    laws: [],
+    date: '',
+  }),
+  roads: () => wait([{ zone: '접도 요건', laws: [demoLaw] }]),
+  facilities: (pnu, { sUcodeListExt }) => wait({
+    zones: [sUcodeListExt],
+    groups: demoTable.map(([name, items]) => ({ name, items: items.map(([f, m]) => ({ name: f, codes: { f, m }, marks: [m] })) })),
+  }),
+  facility: (pnu, codes, { m }) => wait({
+    found: [{
+      zone: find(pnu).zone, result: m === 'no' ? '건축금지' : '건축가능', about: '',
+      terms: m === 'cond' ? ['예시 조건: 바닥면적 합계가 정해진 규모 미만인 것'] : [],
+    }],
+    silent: ['과밀억제권역'],
+  }),
+  law: () => wait({ lines: ['예시 조문입니다. 실제 화면에서는 조문 본문이 여기에 나옵니다.'], link: '' }),
+};
+
 export const DEMO_CENTER = [Y0, X0];
 export const DEMO_PNU = lots[11].feature.properties.pnu;
 
 export const demoApi = {
   tile: null,
+  eum,
   search: (q) =>
     wait(
       lots

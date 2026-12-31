@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   buildLimits, contains, errorOf, geometryArea, groupUses, hostOf, interiorPoint, normalizeQuery, parcelFacts, parsePnu,
-  priceHistory, recordsOf, samplePoints,
-  splitAddress, zoneFamily,
+  priceHistory, recordsOf, samplePoints, splitAddress, splitTop, zoneFamily,
 } from '../lib.js';
 
 test('PNU를 본번·부번·산 번지로 푼다', () => {
@@ -62,8 +61,27 @@ test('실제 필지의 지역·지구 구성 (토지이음, 역삼동 737)', () 
   assert.equal(g.plan.length, 4);
   assert.equal(g.other.length, 3);
   const lim = buildLimits(g, 13156.7);
-  assert.deepEqual(lim.zones, [{ name: '일반상업지역', bcr: 80, far: 1300 }]);
+  assert.deepEqual(lim.zones, [{ name: '일반상업지역', bcr: 80, far: 1300, local: false }]);
   assert.ok(lim.districtPlan);
+});
+
+test('시·군 조례 값이 있으면 법정 상한 대신 쓴다', () => {
+  const g = groupUses([use('UQA220', '일반상업지역')]);
+  const ratio = (bcr, far, text) => [{ name: '일반상업지역', bcr: { value: bcr, text: `${bcr}%` }, far: { value: far, text } }];
+  const lim = buildLimits(g, 1000, ratio(60, 800, '800% 600% (서울도심)'));
+  assert.deepEqual(lim.zones, [{
+    name: '일반상업지역', bcr: 60, far: 800, legal: { bcr: 80, far: 1300 }, local: true, extra: ['용적률 800% 600% (서울도심)'],
+  }]);
+  assert.equal(lim.floorArea, 8000);
+  assert.deepEqual(buildLimits(g, 1000, ratio(60, 800, '800%')).zones[0].extra, []);
+  assert.equal(buildLimits(g, 1000, ratio(null, null, '')).zones[0].local, false);
+});
+
+test('괄호 안 쉼표는 나누지 않는다', () => {
+  assert.deepEqual(splitTop('허가구역(대상: 단독, 다가구 / 2026.8.26.~2027.8.25.)),허가구역(지목이 도로인 토지),건축선'), [
+    '허가구역(대상: 단독, 다가구 / 2026.8.26.~2027.8.25.))', '허가구역(지목이 도로인 토지)', '건축선',
+  ]);
+  assert.deepEqual(splitTop('  '), []);
 });
 
 test('괄호 설명이 붙은 용도지역도 알아본다', () => {

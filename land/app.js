@@ -209,7 +209,10 @@ function renderSheet(land) {
       : h('a', { ...props, target: '_blank', rel: 'noopener' }, label);
 
   const uses = h('div');
+  const drawing = h('section', { hidden: '' });
+  const laws = h('section', { hidden: '' });
   const limits = h('div');
+  const build = h('section', { hidden: '' });
   const traits = h('div');
   const prices = h('div');
 
@@ -226,38 +229,62 @@ function renderSheet(land) {
       saveBtn,
       h('button', { type: 'button', onclick: share }, '공유')),
     h('section', null, h('h2', null, '지역·지구 지정'), uses),
+    drawing,
     h('section', null, h('h2', null, '건축 규모 한도'), limits),
+    build,
+    laws,
     h('section', null, h('h2', null, '토지 특성'), traits),
     h('section', null, h('h2', null, '개별공시지가'), prices),
     h('section', null,
       h('dl', { class: 'rows' }, h('div', null, h('dt', null, '필지고유번호'), h('dd', null, land.pnu))),
       h('p', { class: 'note' }, demo
         ? '화면 확인용으로 만든 가상 필지입니다.'
-        : '브이월드(국토교통부) 자료를 그대로 보여드리는 참고용 정보입니다. 계약이나 인허가 전에는 토지이용계획확인서와 관할 구청에서 확인하세요.')),
+        : '토지이음과 브이월드(국토교통부) 자료를 그대로 보여드리는 참고용 정보입니다. 계약이나 인허가 전에는 토지이용계획확인서와 관할 구청에서 확인하세요.')),
   );
 
   // 항목별로 따로 불러오고, 실패한 항목만 다시 시도할 수 있게 한다
   const live = () => current === land;
   let area = null;
   let grouped = null;
+  let ratios = null;
+  let heights = null;
 
   const drawLimits = () => {
-    if (!grouped) return;
-    renderLimits(limits, buildLimits(grouped, area ?? mapArea), area ?? mapArea, area == null);
+    if (grouped) renderLimits(limits, buildLimits(grouped, area ?? mapArea, ratios?.zones), { estimated: area == null, ratios, heights });
+  };
+  const setArea = (value) => {
+    if (value) area ??= value;
+    facts.area.replaceChildren(sqm(area ?? mapArea), h('small', null, area ? pyeong(area) : '도면에서 계산'));
+  };
+
+  /** 토지이음에서 읽은 내용으로 채운다 */
+  const fillFromEum = (page) => {
+    grouped = { plan: page.plan, other: page.other };
+    setArea(page.area);
+    if (page.jimok) facts.jimok.replaceChildren(page.jimok);
+    renderUses(uses, { ...grouped, extra: page.extra }, '');
+    renderDrawing(drawing, page.drawing, land.pnu, live);
+    renderFacilities(build, page, land.pnu);
+    renderLaws(laws, page, land.pnu);
+    drawLimits();
+    // 조례 비율과 높이 제한은 따로 받아 오는 대로 덧붙인다
+    api.eum.ratios(land.pnu, page.codes).then((r) => (ratios = r), () => (ratios = { zones: [], failed: true })).then(() => live() && drawLimits());
+    api.eum.heights(land.pnu, page.codes).then((r) => (heights = r), () => (heights = { north: [], laws: [], failed: true })).then(() => live() && drawLimits());
   };
 
   section(live, traits, async () => {
     const [ledger, traitRows] = await Promise.allSettled([api.ledger(land.pnu), api.traits(land.pnu)]);
     if (!live()) return;
     if (ledger.status === 'rejected' && traitRows.status === 'rejected') {
-      if (!known.jimok) facts.jimok.replaceChildren('확인 못함');
+      if (facts.jimok.textContent === '…') facts.jimok.replaceChildren('확인 못함');
       throw ledger.reason;
     }
     const reg = ledger.value?.[0] ?? {};
     const t = latest(traitRows.value ?? []) ?? {};
-    area = toNumber(reg.lndpclAr) ?? toNumber(t.lndpclAr);
-    facts.area.replaceChildren(sqm(area ?? mapArea), h('small', null, area ? pyeong(area) : '도면에서 계산'));
-    facts.jimok.replaceChildren(reg.lndcgrCodeNm || t.lndcgrCodeNm || known.jimok || '없음');
+    setArea(toNumber(reg.lndpclAr) ?? toNumber(t.lndpclAr));
+    const jimok = reg.lndcgrCodeNm || t.lndcgrCodeNm;
+    if (jimok) facts.jimok.replaceChildren(jimok);
+    else if (facts.jimok.textContent === '…') facts.jimok.replaceChildren('없음');
     traits.replaceChildren(rows([
       ['소유 구분', reg.posesnSeCodeNm],
       ['이용 상황', t.ladUseSittnNm],
@@ -271,6 +298,13 @@ function renderSheet(land) {
 
   section(live, uses, async () => {
     limits.replaceChildren(h('p', { class: 'wait' }, '용도지역을 확인하고 있습니다'));
+    let eumReason = '';
+    if (api.eum) {
+      const page = await api.eum.page(land.pnu).catch((e) => ((eumReason = e.message), null));
+      if (!live()) return;
+      if (page) return fillFromEum(page);
+    }
+    // 토지이음을 못 읽으면 브이월드의 토지이용계획 속성으로 채운다
     let records;
     let note = '';
     try {
@@ -292,7 +326,7 @@ function renderSheet(land) {
     }
     if (!live()) return;
     grouped = groupUses(records);
-    renderUses(uses, grouped, note);
+    renderUses(uses, grouped, [eumReason, note].filter(Boolean).join('\n'));
     drawLimits();
   });
 
@@ -345,7 +379,7 @@ function rows(pairs) {
   return h('dl', { class: 'rows' }, ...shown.map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))));
 }
 
-function renderUses(box, { plan, other }, note) {
+function renderUses(box, { plan, other, extra = [] }, note) {
   if (!plan.length && !other.length) {
     box.replaceChildren(h('p', { class: 'wait' }, '지정된 지역·지구를 찾지 못했습니다. 토지이음 원문에서 다시 확인하세요.'));
     return;
@@ -353,17 +387,140 @@ function renderUses(box, { plan, other }, note) {
   const list = (title, items) => items.length > 0 && [
     h('h3', null, title),
     h('ul', { class: 'uses' }, ...items.map((u) => h('li', { 'data-zone': zoneFamily(u.name) || null },
-      h('span', null, u.name),
+      u.about
+        ? h('details', null, h('summary', null, u.name), h('p', null, u.about, u.basis && h('small', null, u.basis)))
+        : h('span', null, u.name),
       u.relation && h('span', { class: u.relation === '포함' ? 'rel' : 'rel off' }, u.relation)))),
   ];
   box.replaceChildren(...[
     list('국토의 계획 및 이용에 관한 법률', plan),
     list('다른 법령 등', other),
+    list('토지거래허가 등 그 밖의 사항', extra.map((name) => ({ name }))),
     note && h('p', { class: 'warn lines' }, note),
   ].flat().filter(Boolean));
 }
 
-function renderLimits(box, lim, area, estimated) {
+/** 확인도면과 범례. 화면에 보일 때 받고, 범례 색은 시·군·구별로 저장해 다시 받지 않는다 */
+function renderDrawing(box, drawing, pnu, live) {
+  box.hidden = !drawing;
+  if (!drawing) return;
+  const pic = h('div');
+  const icons = drawing.legend.map(() => h('img', { alt: '', hidden: '' }));
+  const loadIcon = async ({ name, image }, i) => {
+    const id = `${pnu.slice(0, 5)} ${name}`;
+    let src = store.get('legend', {})[id];
+    if (!src && image) {
+      src = await api.eum.image(image, live, 15000);
+      store.set('legend', { ...store.get('legend', {}), [id]: src });
+    }
+    if (src) {
+      icons[i].src = src;
+      icons[i].hidden = false;
+    }
+  };
+  box.replaceChildren(h('h2', null, '확인도면'), pic,
+    h('ul', { class: 'legend' }, ...drawing.legend.map((l, i) => h('li', null, icons[i], l.name))));
+  new IntersectionObserver(([entry], observer) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    section(live, pic, async () => {
+      const src = await api.eum.image(drawing.image, live, 20000);
+      pic.replaceChildren(h('img', { class: 'drawing', src, alt: '토지이음 확인도면' }));
+      drawing.legend.forEach((l, i) => loadIcon(l, i).catch(() => {}));
+    });
+  }).observe(box);
+}
+
+/** 펼칠 때 한 번만 불러오는 접이식 항목. 실패하면 다시 펼쳐 재시도한다 */
+function lazy(summary, load) {
+  const box = h('div');
+  const el = h('details', null, h('summary', null, summary), box);
+  let done = false;
+  el.addEventListener('toggle', async () => {
+    if (!el.open || done) return;
+    done = true;
+    box.replaceChildren(h('p', { class: 'wait' }, '불러오는 중'));
+    try {
+      box.replaceChildren(...await load());
+    } catch (e) {
+      done = false;
+      box.replaceChildren(h('p', { class: 'fail' }, `${e.message} 접었다 펼치면 다시 불러옵니다.`));
+    }
+  });
+  return el;
+}
+
+const lawItems = (laws) => laws.map((l) => lazy([l.name, l.about && h('small', null, l.about)].filter(Boolean), async () => {
+  const { lines, link } = await api.eum.law(l.args);
+  return [
+    h('div', { class: 'law' }, ...(lines.length ? lines : ['본문이 없습니다.']).map((t) => h('p', null, t))),
+    link && h('a', { class: 'lawlink', href: link, target: '_blank', rel: 'noopener' }, '국가법령정보센터에서 보기'),
+  ].filter(Boolean);
+}));
+
+const MARKS = { ok: '가능', cond: '조건 확인', no: '불가' };
+
+/** 시설별 건축 가능 여부. 표가 커서 펼칠 때 받는다 */
+function renderFacilities(box, page, pnu) {
+  box.hidden = !page.tableForm?.sUcodeListExt;
+  if (box.hidden) return;
+  box.replaceChildren(
+    h('h2', null, '지을 수 있는 시설'),
+    h('div', { class: 'laws' }, lazy('시설별 건축 가능 여부', async () => {
+      const { zones, groups } = await api.eum.facilities(pnu, page.tableForm);
+      if (!groups.length) return [h('p', { class: 'wait' }, '토지이음에 이 필지의 시설 표가 없습니다.')];
+      const list = h('div');
+      const item = (f) => lazy([
+        h('span', { class: 'fname' }, f.name),
+        ...f.marks.map((m) => h('span', { class: `mark ${m}` }, MARKS[m] ?? '확인 필요')),
+      ], async () => facilityDetail(await api.eum.facility(pnu, page.codes, f.codes)));
+      const draw = (word) => {
+        const hits = word ? groups.flatMap((g) => (g.name.includes(word) ? g.items : g.items.filter((f) => f.name.includes(word)))) : [];
+        list.replaceChildren(...(word
+          ? hits.length ? hits.map(item) : [h('p', { class: 'wait' }, '표에 없는 시설입니다.')]
+          : groups.map((g) => lazy([g.name, h('small', null, `${g.items.length}건`)], async () => g.items.map(item)))));
+      };
+      draw('');
+      return [
+        h('input', {
+          type: 'search', class: 'find', placeholder: '시설 이름 (예: 오피스텔)', 'aria-label': '시설 이름으로 찾기',
+          oninput: (e) => draw(e.target.value.trim()),
+        }),
+        zones.length > 1 && h('p', { class: 'note' }, `표시 순서: ${zones.join(' · ')}`),
+        list,
+        h('p', { class: 'note' }, '국토계획법에 따른 지역·지구 기준입니다. "조건 확인"은 규모나 도로 폭 같은 조건에 따라 지을 수도, 못 지을 수도 있다는 뜻입니다. 시설을 누르면 판정과 조건이 나옵니다.'),
+      ].filter(Boolean);
+    })),
+  );
+}
+
+const facilityDetail = ({ found, silent }) => [
+  ...found.map((r) => h('div', { class: 'law' },
+    h('p', null, h('b', null, `${r.zone}: ${r.result}`)),
+    r.terms.length > 0 && h('p', null, `조건·제한·예외: ${r.terms.join(' ')}`),
+    r.about && h('p', null, h('small', null, `시설 기준: ${r.about}`)))),
+  silent.length > 0 && h('p', { class: 'note' },
+    `토지이음 분석표에 언급이 없는 지역·지구: ${silent.join(', ')}. 규제가 없다는 뜻은 아니니 관할 구청에 확인하세요.`),
+].filter(Boolean);
+
+/** 지역·지구별 행위제한 법령. 조문 본문은 펼칠 때 받는다 */
+function renderLaws(box, page, pnu) {
+  box.hidden = !page.laws.length;
+  if (box.hidden) return;
+  box.replaceChildren(
+    h('h2', null, '행위제한 법령'),
+    h('div', { class: 'laws' },
+      ...page.laws.map((g) => h('details', null, h('summary', null, g.zone, h('small', null, `${g.laws.length}건`)), h('div', null, ...lawItems(g.laws)))),
+      lazy('건축선·도로 조건', async () => {
+        const groups = await api.eum.roads(pnu, page.codes);
+        return groups.length
+          ? groups.flatMap((g) => [h('h3', null, g.zone), ...lawItems(g.laws)])
+          : [h('p', { class: 'wait' }, '해당 법령이 없습니다.')];
+      })),
+  );
+}
+
+function renderLimits(box, lim, { estimated, ratios, heights }) {
   if (!lim.zones.length) {
     box.replaceChildren(h('p', { class: 'wait' }, '용도지역을 확인할 수 없어 계산하지 않았습니다.'));
     return;
@@ -371,6 +528,8 @@ function renderLimits(box, lim, area, estimated) {
   const [z] = lim.zones;
   const value = (main, sub) => h('dd', null, main, h('small', null, sub));
   const row = (label, dd) => h('div', null, h('dt', null, label), dd);
+  const local = lim.zones.every((x) => x.local);
+  const legal = (x) => x.local && `법정 상한: 건폐율 ${percent(x.legal.bcr)}, 용적률 ${percent(x.legal.far)}`;
   const content = lim.zones.length === 1
     ? [row('건폐율', value(`${percent(z.bcr)} 이하`, `건축면적 최대 ${sqm(lim.footprint)}`)),
        row('용적률', value(`${percent(z.far)} 이하`, `용적률 산정 연면적 최대 ${sqm(lim.floorArea)} (${pyeong(lim.floorArea)})`))]
@@ -381,8 +540,27 @@ function renderLimits(box, lim, area, estimated) {
     lim.districtPlan && h('p', { class: 'warn' }, '지구단위계획구역입니다. 해당 지구단위계획의 건폐율·용적률이 따로 정해져 있는지 확인하세요.'),
     lim.zones.length > 1 && h('p', { class: 'warn' }, '용도지역이 둘 이상 걸쳐 있어 면적별 계산이 필요합니다.'),
     estimated && h('p', { class: 'warn' }, '토지대장 면적이 없어 도면상 면적으로 계산했습니다.'),
-    h('p', { class: 'note' }, '국토계획법 시행령의 법정 상한입니다. 실제 한도는 시·군 도시계획조례에서 더 낮게 정한 경우가 많습니다.'),
+    ...lim.zones.flatMap((x) => x.extra ?? []).map((t) => h('p', { class: 'warn' }, `조건에 따라 값이 다릅니다. ${t}`)),
+    h('p', { class: 'note' }, local
+      ? `시·군 도시계획조례 기준입니다${ratios?.date ? ` (${ratios.date})` : ''}. ${lim.zones.length === 1 ? `${legal(z)}.` : ''}`
+      : `${ratios?.failed ? '조례 값을 받지 못해 ' : ''}국토계획법 시행령의 법정 상한입니다. 실제 한도는 시·군 도시계획조례에서 더 낮게 정한 경우가 많습니다.`),
+    ...renderHeights(heights),
   ].filter(Boolean));
+}
+
+function renderHeights(heights) {
+  if (!heights) return [];
+  if (heights.failed) return [h('p', { class: 'warn' }, '층수·높이 제한을 받지 못했습니다. 토지이음 원문에서 확인하세요.')];
+  const { north, laws, date } = heights;
+  if (!north.length && !laws.length) return [];
+  return [
+    h('h3', null, '층수·높이 제한'),
+    north.length > 0 && h('table', { class: 'north' },
+      h('thead', null, h('tr', null, h('th', { scope: 'col' }, '건축물 각 부분의 높이'), h('th', { scope: 'col' }, '정북 인접대지경계선에서'))),
+      h('tbody', null, ...north.map((n) => h('tr', null, h('td', null, n.height), h('td', null, `${n.setback} 이상`))))),
+    h('div', { class: 'laws' }, ...laws.map((g) => h('details', null, h('summary', null, g.zone, h('small', null, `${g.laws.length}건`)), h('div', null, ...lawItems(g.laws))))),
+    date && h('p', { class: 'note' }, `법령 기준일 ${date}`),
+  ];
 }
 
 // ---------- 저장·공유 ----------

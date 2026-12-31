@@ -89,9 +89,9 @@ a { color: var(--mark); }
 #body h2 { margin: 0 0 6px; font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
 #body h3 { margin: 14px 0 0; font-size: 13.5px; font-weight: 600; color: var(--muted); }
 .uses { margin: 4px 0 0; padding: 0; list-style: none; }
-.uses li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
-.uses li::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 2px; background: var(--zone); }
-.uses li:not([data-zone])::before { width: 5px; height: 5px; margin: 0 3.5px; border-radius: 50%; background: var(--muted); }
+.uses li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.uses li::before { content: ""; flex: none; width: 12px; height: 12px; margin-top: .4em; border-radius: 2px; background: var(--zone); }
+.uses li:not([data-zone])::before { width: 5px; height: 5px; margin: .62em 3.5px 0; border-radius: 50%; background: var(--muted); }
 .uses .rel { margin-left: auto; font-size: 13px; color: var(--muted); flex: none; }
 .uses .rel.off { color: var(--mark); }
 [data-zone="res"] { --zone: var(--res); } [data-zone="com"] { --zone: var(--com); }
@@ -106,6 +106,33 @@ th, td { padding: 9px 0; border-bottom: 1px solid var(--line); text-align: right
 th:first-child, td:first-child { text-align: left; }
 thead th { font-size: 13px; color: var(--muted); }
 tbody tr:first-child td { font-weight: 700; }
+.north tbody tr:first-child td { font-weight: 400; }
+.north td:last-child { font-weight: 650; }
+.uses details { flex: 1; min-width: 0; }
+.uses p { margin: 6px 0 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.uses p small { display: block; font-size: 13px; }
+.drawing { display: block; width: 100%; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 13.5px; }
+.legend li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.legend img { flex: none; width: 26px; height: 15px; object-fit: contain; background: #fff; }
+summary { cursor: pointer; }
+.laws details { border-bottom: 1px solid var(--line); }
+.laws summary { padding: 11px 0; }
+.laws summary small { margin-left: 8px; font-size: 13px; color: var(--muted); }
+.laws details details { margin-left: 14px; }
+.laws details details:last-child { border-bottom: 0; }
+.laws details details summary { font-size: 14.5px; }
+.laws details details summary small { display: block; margin: 1px 0 0 16px; }
+.find { width: 100%; height: 46px; margin: 4px 0 6px; padding: 0 13px; border: 1px solid var(--muted); border-radius: 10px; background: var(--paper); font-size: 16px; }
+.laws summary:has(.fname) { display: flex; align-items: baseline; gap: 8px; }
+.fname { flex: 1; min-width: 0; }
+.mark { flex: none; min-width: 3.2em; text-align: right; font-size: 13.5px; font-weight: 650; }
+.mark.cond { color: var(--muted); }
+.laws .note { margin-bottom: 12px; }
+.mark.no { color: var(--mark); }
+.law { margin: 0 0 10px; padding: 10px 12px; border-radius: 9px; background: var(--raise); font-size: 14px; line-height: 1.65; }
+.law p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.lawlink { display: inline-block; padding: 4px 0 14px; font-size: 14px; color: var(--mark); }
 .note, .fine { margin: 10px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
 .lines { white-space: pre-line; }
 .warn { margin: 10px 0 0; padding: 10px 12px; border-radius: 9px; background: var(--raise); font-size: 14px; }
